@@ -1,10 +1,10 @@
 # To-Do API — Package, Deploy and Observe
 
 **ESOF401 Software Deployment and Maintenance — Final Assignment**
-| Student | ID |
-|---|---|
-| Faisal Farhan Ahmed Ghaleb | 20222022686 |
-| Abdulrahman Alodaini | 20232022002 |
+| Student | ID | GitHub |
+|---|---|---|
+| Faisal Farhan Ahmed Ghaleb | 20222022686 | @FaisalGhaleb2002 |
+| Abdulrahman Alodaini | 20232022002 | @Ekon-ku |
 
 Department: Software Engineering, Faculty of Engineering
 
