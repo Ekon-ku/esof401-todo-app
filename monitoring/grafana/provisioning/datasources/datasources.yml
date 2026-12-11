@@ -1,0 +1,17 @@
+# Grafana reads this file at startup and adds the data sources automatically,
+# so nobody has to click through the UI after `docker compose up`.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy             # Grafana's backend queries Prometheus
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100

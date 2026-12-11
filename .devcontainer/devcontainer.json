@@ -1,0 +1,18 @@
+{
+  "name": "ESOF401 To-Do API",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": {
+    "memory": "8gb"
+  },
+  "forwardPorts": [8000, 3000, 9090, 12345],
+  "portsAttributes": {
+    "8000": { "label": "To-Do API" },
+    "3000": { "label": "Grafana" },
+    "9090": { "label": "Prometheus" },
+    "12345": { "label": "Alloy" }
+  },
+  "postCreateCommand": "pip install -r requirements-dev.txt"
+}

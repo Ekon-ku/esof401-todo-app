@@ -1,0 +1,47 @@
+// Grafana Alloy pipeline:  log file  ->  parse JSON  ->  Loki
+// (Alloy is Grafana's log/metrics collector and the successor of Promtail.)
+
+// 1. Find the application's log file(s) in the shared volume
+local.file_match "todo_api" {
+  path_targets = [{
+    "__path__" = "/var/log/todo-api/*.log",
+    "job"      = "todo-api",
+    "service"  = "todo-api",
+  }]
+}
+
+// 2. Tail the files and send every new line to the processing step
+loki.source.file "todo_api" {
+  targets    = local.file_match.todo_api.targets
+  forward_to = [loki.process.parse_json.receiver]
+}
+
+// 3. Each line is JSON: read "level" and turn it into a Loki label,
+//    so we can filter quickly with {level="error"}
+loki.process "parse_json" {
+  stage.json {
+    expressions = {
+      level     = "level",
+      timestamp = "timestamp",
+    }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  // Use the time written by the app instead of the time Alloy read the line
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339"
+  }
+
+  forward_to = [loki.write.local_loki.receiver]
+}
+
+// 4. Push the logs to Loki
+loki.write "local_loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

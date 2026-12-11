@@ -1,0 +1,12 @@
+.git
+.github
+.devcontainer
+__pycache__
+*.pyc
+.pytest_cache
+tests
+monitoring
+logging
+scripts
+docs
+*.md

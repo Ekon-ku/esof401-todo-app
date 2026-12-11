@@ -1,0 +1,93 @@
+# Starts the whole system with one command:  docker compose up -d --build
+#
+#   todo-api   -> the application                      http://localhost:8000
+#   prometheus -> collects metrics from /metrics        http://localhost:9090
+#   grafana    -> dashboards for metrics and logs       http://localhost:3000
+#   loki       -> stores the application logs           (internal, port 3100)
+#   alloy      -> reads the log file and sends it to Loki (UI on port 12345)
+
+services:
+  todo-api:
+    build: .
+    image: todo-api:local
+    container_name: todo-api
+    ports:
+      - "8000:8000"
+    environment:
+      STUDENT: "Faisal Ghaleb (20222022686) & Abdulrahman Alodaini (20232022002)"
+      LOG_LEVEL: INFO
+      LOG_FILE: /var/log/todo-api/app.log
+      APP_VERSION: "1.0.0"
+    volumes:
+      - app-logs:/var/log/todo-api        # shared with Alloy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - todo-api
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.5.0
+    container_name: loki
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./logging/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.9.0
+    container_name: alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"
+    volumes:
+      - ./logging/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - app-logs:/var/log/todo-api:ro      # read-only view of the app's log file
+    depends_on:
+      - loki
+      - todo-api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      # Password comes from the environment (.env file), never from the repo
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+volumes:
+  app-logs:
+  prometheus-data:
+  loki-data:
+  grafana-data:

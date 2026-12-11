@@ -1,0 +1,110 @@
+name: CI/CD - build, test, package
+
+# Run on every push and pull request to main, and allow manual runs
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}   # e.g. ghcr.io/<user>/esof401-todo-app
+
+jobs:
+  # ------------------------------------------------------------ 1. BUILD ---
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Check that the code compiles
+        run: python -m compileall -q app
+
+  # ------------------------------------------------------------- 2. TEST ---
+  test:
+    name: Test
+    needs: build                 # only runs if Build succeeded
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run automated tests
+        run: pytest -v --junitxml=test-results.xml
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results.xml
+
+  # ---------------------------------------------------------- 3. PACKAGE ---
+  package:
+    name: Package (Docker image)
+    needs: test                  # only runs if Test succeeded
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write            # needed to push to GitHub Container Registry
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}   # automatic secret, nothing stored in the repo
+
+      - name: Create image tags (latest + commit SHA)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Smoke test - start the image and call /health
+        run: |
+          docker build -t todo-api:ci .
+          docker run -d --name smoke -p 8000:8000 todo-api:ci
+          for i in $(seq 1 15); do
+            if curl -fs http://localhost:8000/health; then echo; echo "Health check passed"; exit 0; fi
+            sleep 2
+          done
+          docker logs smoke
+          exit 1

@@ -1,0 +1,32 @@
+# Single-process ("monolithic") Loki that stores everything on local disk.
+# Good for one machine / a demo; production would use object storage (S3...).
+
+auth_enabled: false            # no multi-tenancy, one single user
+
+server:
+  http_listen_port: 3100
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1        # only one copy, because we have one instance
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb              # index format
+      object_store: filesystem # where log chunks are kept
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+analytics:
+  reporting_enabled: false
